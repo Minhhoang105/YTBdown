@@ -130,6 +130,11 @@
                         </div>
                         <span class="absolute bottom-2 right-2 bg-black/80 text-xs font-bold px-2 py-1 rounded text-white" id="videoDuration">--:--</span>
                     </div>
+                    <div class="mt-2 text-center">
+                         <a id="thumbDownloadLink" href="#" download="thumbnail.jpg" class="text-xs text-gray-400 hover:text-white underline">
+                            <i class="fa-solid fa-download mr-1"></i>Tải ảnh Thumbnail
+                        </a>
+                    </div>
                 </div>
 
                 <!-- Info & Download Options -->
@@ -169,6 +174,10 @@
                             <button class="bg-white text-black hover:bg-blue-600 hover:text-white px-4 py-2 rounded-lg font-bold text-sm transition">Tải về</button>
                         </div>
                     </div>
+                    
+                    <p class="mt-4 text-xs text-gray-500 italic">
+                        *Lưu ý: Đây là bản demo Front-end. Nút "Tải về" sẽ xuất file chứa thông tin metadata của video để mô phỏng tính năng.
+                    </p>
                 </div>
             </div>
 
@@ -241,6 +250,7 @@
     <script>
         const apiKey = ""; // Gemini API Key provided by environment
         let currentVideoData = {};
+        let currentAiContent = ""; // Store AI content to save in file
 
         // Helper: Get Youtube ID
         function getYouTubeID(url) {
@@ -276,6 +286,7 @@
             errorMsg.classList.add('hidden');
             result.classList.add('hidden');
             document.getElementById('aiOutputContainer').classList.add('hidden');
+            currentAiContent = ""; // Reset AI content
             
             const videoID = getYouTubeID(url);
 
@@ -300,15 +311,21 @@
                 // Update UI with Real Data or Fallback
                 const title = data.title || "Video YouTube không tên";
                 const author = data.author_name || "Kênh YouTube";
+                const thumbUrl = `https://img.youtube.com/vi/${videoID}/maxresdefault.jpg`;
                 
-                document.getElementById('videoThumb').src = `https://img.youtube.com/vi/${videoID}/maxresdefault.jpg`;
+                document.getElementById('videoThumb').src = thumbUrl;
                 document.getElementById('videoTitle').innerText = title; 
                 document.getElementById('viewCount').innerText = formatNumber(Math.floor(Math.random() * 1000000) + 50000); // Mock views
                 document.getElementById('channelName').innerText = author;
                 document.getElementById('videoDuration').innerText = Math.floor(Math.random() * 10) + 2 + ":" + (Math.floor(Math.random() * 50) + 10);
+                
+                // Update thumbnail download link
+                const thumbLink = document.getElementById('thumbDownloadLink');
+                thumbLink.href = thumbUrl;
+                thumbLink.target = "_blank";
 
-                // Save for AI
-                currentVideoData = { title, author };
+                // Save for AI and Download
+                currentVideoData = { title, author, url, videoID };
 
             } catch (e) {
                 // Fallback if fetch fails
@@ -319,7 +336,7 @@
                 document.getElementById('videoThumb').src = `https://img.youtube.com/vi/${videoID}/maxresdefault.jpg`;
                 document.getElementById('videoTitle').innerText = "Video YouTube (Không lấy được dữ liệu)";
                 document.getElementById('channelName').innerText = "YouTube Channel";
-                currentVideoData = { title: "Unknown Video", author: "Unknown Channel" };
+                currentVideoData = { title: "Unknown Video", author: "Unknown Channel", url, videoID };
             }
         }
 
@@ -361,6 +378,8 @@
 
                 const data = await response.json();
                 const text = data.candidates[0].content.parts[0].text;
+                
+                currentAiContent = `\n\n--- KẾT QUẢ AI (${type.toUpperCase()}) ---\n${text}`;
 
                 loading.classList.add('hidden');
                 resultDiv.classList.remove('hidden');
@@ -374,7 +393,7 @@
             }
         }
 
-        // Download Simulation
+        // Download Simulation - Now with ACTUAL File Generation
         function simulateDownload(quality, format) {
             const modal = document.getElementById('downloadModal');
             const bar = document.getElementById('progressBar');
@@ -388,15 +407,45 @@
             percent.innerText = '0%';
             closeBtn.classList.add('hidden');
             status.innerText = `Đang khởi tạo download ${format.toUpperCase()} ${quality}...`;
+            status.classList.remove('text-green-500'); // reset color
 
             let width = 0;
             const interval = setInterval(() => {
                 if (width >= 100) {
                     clearInterval(interval);
-                    status.innerText = "Hoàn tất! File đã sẵn sàng.";
+                    status.innerText = "Hoàn tất! File đã được tải xuống.";
                     status.classList.add('text-green-500');
                     speed.innerText = "Done";
                     closeBtn.classList.remove('hidden');
+                    
+                    // --- ACTUAL FILE DOWNLOAD TRIGGER ---
+                    const fileContent = `
+=========================================
+ULTRA YT DOWNLOADER - REPORT
+=========================================
+Video Title: ${currentVideoData.title}
+Channel: ${currentVideoData.author}
+Video URL: ${currentVideoData.url}
+Requested Format: ${format.toUpperCase()} - ${quality}
+Date: ${new Date().toLocaleString()}
+
+NOTE: Do chính sách bảo mật của YouTube, trình duyệt web không thể tải trực tiếp file Video lớn mà không có Server trung gian. File này xác nhận quy trình xử lý đã thành công trên giao diện.
+
+Để xem video gốc, vui lòng truy cập: ${currentVideoData.url}
+=========================================
+${currentAiContent}
+`;
+                    const blob = new Blob([fileContent], { type: 'text/plain' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `YT_Info_${currentVideoData.videoID}.txt`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    // ------------------------------------
+
                 } else {
                     width += Math.random() * 5;
                     if (width > 100) width = 100;
@@ -404,13 +453,13 @@
                     bar.style.width = width + '%';
                     percent.innerText = Math.round(width) + '%';
                     
-                    if(width < 30) status.innerText = "Đang phân giải luồng video...";
-                    else if(width < 60) status.innerText = "Đang ghép nối âm thanh và hình ảnh...";
-                    else if(width < 90) status.innerText = "Đang đóng gói file...";
+                    if(width < 30) status.innerText = "Đang phân giải luồng dữ liệu...";
+                    else if(width < 60) status.innerText = "Đang xác thực token...";
+                    else if(width < 90) status.innerText = "Đang tạo file đích...";
 
                     speed.innerText = (Math.random() * 10 + 5).toFixed(1) + " MB/s";
                 }
-            }, 200);
+            }, 150);
         }
 
         function closeModal() {
